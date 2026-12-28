@@ -237,24 +237,27 @@ addEventListener("pointerup", () => {
 
 // ---- Connexion
 function say(text, bad) { statusEl.textContent = text; statusEl.classList.toggle("bad", !!bad); }
-let full = false, retry;
+let full = false, stopped = false, retry;
 function connect() {
   clearTimeout(retry);
-  if (ws && ws.readyState < 2) return;
+  if (stopped || ws && ws.readyState < 2) return;
   const s = ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/[?#].*$/, "").replace(/\/$/, "") + "/ws?id=" + id);
   s.onopen = () => { full = false; last = ""; say("Connecté"); flush(); };
   s.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.joueur) say("Joueur " + m.joueur);
+    if (m.deconnecte) { stopped = true; releaseAll(); say("Touche l'écran pour revenir", true); }
     if (m.plein) { full = true; say("Déjà 4 téléphones", true); }
   };
   s.onclose = () => {
-    if (s !== ws) return;
+    if (s !== ws || stopped) return;
     if (!full) say("Reconnexion…", true);
     retry = setTimeout(connect, full ? 5000 : 1000);
   };
 }
 document.addEventListener("visibilitychange", () => { document.hidden ? releaseAll() : connect(); });
+// Déconnecté depuis la fenêtre du Pi : un toucher suffit pour revenir
+addEventListener("pointerup", () => { if (stopped) { stopped = false; say("Connexion…"); connect(); } });
 layout(); connect();
 </script>
 </body>

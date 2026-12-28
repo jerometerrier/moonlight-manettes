@@ -83,9 +83,8 @@ class App(tk.Tk):
         self.right.pack(side="left", fill="y", padx=(24, 0))
 
         self.heading(self.left, "Manettes connectées")
-        self.pads = tk.Label(self.left, bg=PANEL, fg=FG, font=("Sans", 13),
-                             justify="left", anchor="nw", padx=14, pady=12,
-                             width=38, height=4)
+        self.pads = tk.Frame(self.left, bg=PANEL, padx=14, pady=8)
+        self.shown, self.state = None, {"manettes": [], "telephones": {}}
         self.pads.pack(fill="x", pady=(6, 18))
 
         self.heading(self.left, "Wiimote à l'horizontale")
@@ -110,7 +109,7 @@ class App(tk.Tk):
         self.status = tk.Label(self.left, bg=BG, fg=DIM, font=("Sans", 11),
                                wraplength=400, justify="left", anchor="w")
         self.status.pack(fill="x")
-        self.show_pads([])
+        self.show_pads()
         self.start()
         self.start_phones()
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -175,12 +174,38 @@ class App(tk.Tk):
     def say(self, text, error=False):
         self.status.config(text=text, fg=ERROR if error else DIM)
 
-    def show_pads(self, pads):
-        self.pads.config(
-            text="\n".join("Joueur %d : %s" % (i, p)
-                           for i, p in enumerate(pads, 1))
-            or "Aucune manette.\nAllume ou branche-en une.",
-            height=max(4, len(pads)))
+    def show_pads(self):
+        """Une ligne par joueur, avec un bouton pour les téléphones."""
+        slots = {n: int(k) for k, n in self.state["telephones"].items()}
+        rows = []
+        for number, pad in enumerate(self.state["manettes"], 1):
+            slot = slots.get(number)
+            if slot and self.phones and self.phones.asleep(slot):
+                pad += " (en veille)"
+            rows.append(("Joueur %d : %s" % (number, pad), slot))
+        if not rows:
+            rows = [("Aucune manette.", None),
+                    ("Allume ou branche-en une.", None)]
+        if rows == self.shown:
+            return
+        self.shown = rows
+        for child in self.pads.winfo_children():
+            child.destroy()
+        self.pads.columnconfigure(0, weight=1)
+        for i in range(max(4, len(rows))):
+            text, slot = rows[i] if i < len(rows) else ("", None)
+            self.pads.rowconfigure(i, minsize=34)
+            tk.Label(self.pads, text=text, bg=PANEL, fg=FG, width=32,
+                     font=("Sans", 13), anchor="w").grid(
+                         row=i, column=0, sticky="w")
+            if slot:
+                tk.Button(self.pads, text="Déconnecter", bg=HOVER, fg=FG,
+                          activebackground=ACCENT, activeforeground=FG,
+                          font=("Sans", 10), relief="flat", bd=0, padx=8,
+                          pady=2, highlightthickness=2,
+                          highlightbackground=PANEL, highlightcolor=FG,
+                          command=lambda s=slot: self.phones.disconnect(s),
+                          ).grid(row=i, column=1, sticky="e")
 
     def start(self):
         command = root_prefix() + [
@@ -205,16 +230,16 @@ class App(tk.Tk):
         while not self.lines.empty():
             line = self.lines.get()
             if line is None:
-                self.show_pads([])
+                self.state = {"manettes": [], "telephones": {}}
                 self.say("Le programme s'est arrêté. " + self.last_text,
                          error=True)
             elif line.startswith("@"):
-                state = json.loads(line[1:])
-                self.show_pads(state["manettes"])
+                self.state = json.loads(line[1:])
                 if self.phones:
-                    self.phones.update_players(state["telephones"])
+                    self.phones.update_players(self.state["telephones"])
             elif line:
                 self.last_text = line
+        self.show_pads()
         self.after(100, self.poll)
 
     def change_profile(self):

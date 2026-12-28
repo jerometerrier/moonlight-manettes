@@ -73,7 +73,9 @@ Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le 
 - **Mode simple** : croix, A/B/X/Y, LB et RB. **Mode complet** : deux sticks et les gâchettes en plus.
 - **Quitter** : maintenir plus d'une seconde pour fermer le stream.
 - La manette s'affiche à l'horizontale même si la rotation du téléphone est verrouillée.
-- Jusqu'à 4 téléphones. La place est gardée 30 secondes si l'un d'eux se met en veille.
+- Jusqu'à 4 téléphones. La place est gardée **30 minutes** si l'un d'eux se met en veille ou ferme la page ; il la retrouve en rouvrant la page. Durée réglable avec `GRACE`, dans `telephones.py`.
+- Pour libérer une place tout de suite : bouton **Déconnecter** à côté du téléphone, dans la fenêtre. Un toucher sur le téléphone suffit pour revenir.
+- Si les 4 places sont prises, un nouveau téléphone remplace celui qui est en veille depuis le plus longtemps.
 
 La page n'est pas chiffrée (HTTP) et l'adresse contient un code secret : elle est faite pour le réseau de la maison. Ne pas ouvrir le port 8770 sur Internet. Pour changer le code, supprimer `~/.config/manettes_xbox.json` et relancer.
 

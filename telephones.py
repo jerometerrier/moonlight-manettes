@@ -17,7 +17,7 @@ PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "telephone.html")
 PORT = 8770
 MAX_PHONES = 4
-GRACE = 30  # secondes gardées pour un téléphone qui se met en veille
+GRACE = 30 * 60  # place gardée (secondes) pour un téléphone en veille
 NEUTRAL = "0 0 0 0 0 0 0 0 0"
 STATE = re.compile(r"-?\d{1,5}(?: -?\d{1,5}){8}")
 
@@ -80,10 +80,41 @@ class PhoneServer:
     def slot_for(self, phone):
         if phone not in self.slots:
             free = set(range(1, MAX_PHONES + 1)) - set(self.slots.values())
-            if not free:
+            if free:
+                self.slots[phone] = min(free)
+            elif self.timers:
+                # Complet : prend la place du téléphone en veille
+                # depuis le plus longtemps
+                slot = next(iter(self.timers))
+                del self.slots[self.phone_in(slot)]
+                self.slots[phone] = slot
+            else:
                 return None
-            self.slots[phone] = min(free)
         return self.slots[phone]
+
+    def phone_in(self, slot):
+        return next((p for p, s in self.slots.items() if s == slot), None)
+
+    def disconnect(self, slot):
+        """Appelé par la fenêtre : libère la place tout de suite."""
+        async def apply():
+            phone = self.phone_in(slot)
+            if phone is None:
+                return
+            if slot in self.timers:
+                self.timers[slot].cancel()
+            ws = self.sockets.pop(slot, None)
+            self.forget(phone, slot)
+            if ws is not None:
+                try:
+                    await ws.send_str(json.dumps({"deconnecte": True}))
+                    await ws.close()
+                except (ConnectionError, RuntimeError):
+                    pass
+        asyncio.run_coroutine_threadsafe(apply(), self.loop)
+
+    def asleep(self, slot):
+        return slot in self.timers
 
     async def socket(self, request):
         self.check(request)
