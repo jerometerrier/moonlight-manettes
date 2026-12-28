@@ -205,6 +205,31 @@ class SideWinder:
         return out
 
 
+class Phone:
+    """Téléphone : l'état complet arrive de interface.py à chaque changement.
+
+    Valeurs : boutons (masque), croix x y, stick gauche x y,
+    stick droit x y, LT, RT."""
+    BUTTONS = (e.BTN_SOUTH, e.BTN_EAST, e.BTN_NORTH, e.BTN_WEST,
+               e.BTN_TL, e.BTN_TR, e.BTN_SELECT, e.BTN_START, e.BTN_MODE,
+               e.BTN_THUMBL, e.BTN_THUMBR)
+    AXES = ((e.ABS_HAT0X, -1, 1), (e.ABS_HAT0Y, -1, 1),
+            (e.ABS_X, -32767, 32767), (e.ABS_Y, -32767, 32767),
+            (e.ABS_RX, -32767, 32767), (e.ABS_RY, -32767, 32767),
+            (e.ABS_Z, 0, 255), (e.ABS_RZ, 0, 255))
+
+    def describe(self):
+        return "Téléphone"
+
+    def translate_state(self, values):
+        mask, *axes = values
+        if len(axes) != len(self.AXES):
+            raise ValueError("état incomplet")
+        return ([(KEY, c, mask >> i & 1) for i, c in enumerate(self.BUTTONS)]
+                + [(ABS, c, max(low, min(high, v)))
+                   for (c, low, high), v in zip(self.AXES, axes)])
+
+
 def identify(dev):
     if dev.name in ("Nintendo Wii Remote", "Nintendo Wii Remote Nunchuk"):
         return Wiimote
@@ -273,10 +298,21 @@ def unhide(path):
         pass  # manette débranchée : rien à rétablir
 
 
+IGNORED = {}  # périphériques déjà examinés, qui ne sont pas des manettes
+
+
+def fingerprint(path):
+    try:
+        return os.stat(path).st_ctime_ns
+    except OSError:
+        return None
+
+
 def scan(devices, players):
     known = {d.path for d in devices.values()}
     for path in list_devices():
-        if path in known:
+        mark = fingerprint(path)
+        if path in known or (mark and IGNORED.get(path) == mark):
             continue
         try:
             dev = InputDevice(path)
@@ -284,6 +320,7 @@ def scan(devices, players):
             continue
         kind = identify(dev)
         if kind is None:
+            IGNORED[path] = mark
             dev.close()
             continue
         try:
@@ -331,6 +368,31 @@ def set_profile(name, players):
     print("Profil :", WII_H_PROFILES[name][0], flush=True)
 
 
+def handle_line(line, players):
+    """Commandes de interface.py : « profil xy », « tel 1 on|off|<état> »."""
+    words = line.split()
+    if len(words) == 2 and words[0] == "profil":
+        set_profile(words[1], players)
+    elif len(words) >= 3 and words[0] == "tel":
+        key = ("tel", words[1])
+        if words[2] == "on":
+            if key not in players:
+                players[key] = Player(Phone())
+                players[key].send(NEUTRAL)
+        elif key not in players:
+            return
+        elif words[2] == "off":
+            players[key].send(NEUTRAL)
+            players.pop(key).pad.close()
+        else:
+            try:
+                events = players[key].model.translate_state(
+                    [int(w) for w in words[2:]])
+            except ValueError:
+                return
+            players[key].send(events)
+
+
 def main(interface=False):
     devices, players, last, shown = {}, {}, None, None
     stdin = sys.stdin.fileno() if interface else None
@@ -343,6 +405,8 @@ def main(interface=False):
         if interface:
             state = {"manettes": [p.model.describe()
                                   for p in players.values()],
+                     "telephones": {k[1]: i for i, k in enumerate(players, 1)
+                                    if k[0] == "tel"},
                      "profil": Wiimote.profile}
             if state != shown:
                 shown = state
@@ -355,7 +419,7 @@ def main(interface=False):
                     return  # interface fermée
                 *lines, pending = (pending + data).split(b"\n")
                 for line in lines:
-                    set_profile(line.decode(errors="ignore").strip(), players)
+                    handle_line(line.decode(errors="ignore"), players)
                 continue
             player = next(p for p in players.values() if fd in p.fds)
             try:

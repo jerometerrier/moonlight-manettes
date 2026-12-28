@@ -1,6 +1,6 @@
-# Wiimote et SideWinder dans Moonlight, sur Raspberry Pi
+# Wiimote, SideWinder et téléphones dans Moonlight, sur Raspberry Pi
 
-Utiliser des Wiimotes (avec ou sans Nunchuk) et une Microsoft SideWinder Freestyle Pro pour jouer en streaming avec [Moonlight](https://moonlight-stream.org/) sur Raspberry Pi OS, avec un PC Windows sous [Sunshine](https://github.com/LizardByte/Sunshine).
+Utiliser des Wiimotes (avec ou sans Nunchuk) et une Microsoft SideWinder Freestyle Pro ou un smartphone pour jouer en streaming avec [Moonlight](https://moonlight-stream.org/) sur Raspberry Pi OS, avec un PC Windows sous [Sunshine](https://github.com/LizardByte/Sunshine).
 
 `manettes_xbox.py` présente chaque manette comme une **manette Xbox 360 virtuelle**, que Moonlight reconnaît sans configuration.
 
@@ -25,6 +25,7 @@ Si Moonlight comprend mal la manette, ni Sunshine ni Steam ne peuvent corriger.
 - Il gère plusieurs manettes à la fois, une manette virtuelle par joueur.
 - Il passe la Wiimote à l'horizontale quand le Nunchuk est débranché, et revient au mode normal quand il est rebranché.
 - Il gère les deux modes de la SideWinder.
+- Il transforme les smartphones en manettes tactiles, sans application à installer.
 - Une petite fenêtre (`interface.py`) le démarre, montre les manettes connectées et change les boutons de la Wiimote à la volée.
 - Il masque les manettes d'origine aux autres programmes tant qu'il tourne, pour éviter les doublons. Elles redeviennent visibles à l'arrêt.
 
@@ -38,7 +39,7 @@ cd moonlight-manettes
 ./installer.sh
 ```
 
-`installer.sh` installe `python3-evdev` et `python3-tk`, puis ajoute « Manettes Moonlight » au menu et au bureau.
+`installer.sh` installe les paquets Python nécessaires (`evdev`, `tk`, `aiohttp`, `qrcode`), puis ajoute « Manettes Moonlight » au menu et au bureau.
 
 Appairer les Wiimotes depuis le menu Bluetooth du Pi, avec le bouton rouge SYNC. Vérifier avec :
 
@@ -63,7 +64,20 @@ bluetoothctl devices Connected
 
 Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le profil choisi s'applique tout de suite, même pendant un stream, et il est conservé pour la fois suivante.
 
-Sans interface :
+### Avec un smartphone
+
+1. Connecter le téléphone au même Wi-Fi que le Pi.
+2. Scanner le QR code de la fenêtre avec l'appareil photo et ouvrir le lien.
+3. Le téléphone affiche « Joueur 2 », par exemple : il est prêt.
+
+- **Mode simple** : croix, A/B/X/Y, LB et RB. **Mode complet** : deux sticks et les gâchettes en plus.
+- **Quitter** : maintenir plus d'une seconde pour fermer le stream.
+- La manette s'affiche à l'horizontale même si la rotation du téléphone est verrouillée.
+- Jusqu'à 4 téléphones. La place est gardée 30 secondes si l'un d'eux se met en veille.
+
+La page n'est pas chiffrée (HTTP) et l'adresse contient un code secret : elle est faite pour le réseau de la maison. Ne pas ouvrir le port 8770 sur Internet. Pour changer le code, supprimer `~/.config/manettes_xbox.json` et relancer.
+
+Sans interface (les téléphones ne sont alors pas disponibles) :
 
 ```bash
 sudo python3 manettes_xbox.py --profil ab   # ou xy
@@ -102,7 +116,8 @@ Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_PROFILES` o
 
 ## Limites
 
-- Pas de stick droit : beaucoup de jeux 3D récents ne sont pas jouables.
+- Beaucoup de jeux Windows acceptent 4 manettes au maximum, tous types confondus.
+- Wiimote et SideWinder n'ont pas de stick droit : beaucoup de jeux 3D récents ne sont pas jouables.
 - Pas de pointage à l'écran ni de détection de mouvement pour la Wiimote.
 - Manette classique et Wii U Pro non prises en charge.
 - Windows voit toujours une « manette Xbox 360 », jamais le vrai modèle.
@@ -114,6 +129,7 @@ Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_PROFILES` o
 | Rien dans `joy.cpl` sur le PC | La manette virtuelle n'existe que pendant le stream. Lancer le programme avant Moonlight, puis vérifier les réglages de Sunshine. |
 | Pas de ligne « Nouvelle manette » | Manette connectée ? `grep "Name=" /proc/bus/input/devices` |
 | La croix de la SideWinder ne répond pas | Tester avec `jstest /dev/input/js0` (paquet `joystick`), programme arrêté |
+| Le téléphone n'ouvre pas la page | Même Wi-Fi ? Un réseau « invité » isole souvent les appareils. Désactiver les données mobiles ou le VPN pour tester. |
 | Manette invisible après un plantage | La débrancher ou la reconnecter |
 | Mauvais nom affiché dans `joy.cpl` | Nom gardé en mémoire par Windows, sans effet sur les jeux |
 

@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Manette</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1d2129">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#1d2129;--panel:#2b313c;--edge:#414a59;--fg:#f2f4f7;--dim:#aab2bf;--on:#2f6fdb}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{position:fixed;inset:0;overflow:hidden;background:var(--bg);color:var(--fg);
+ font-family:system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0;--u:3px;font-size:calc(var(--u)*5)}
+.abs,.pad,.btn{position:absolute}
+.btn{display:flex;align-items:center;justify-content:center;background:var(--panel);color:var(--fg);
+ border:1px solid var(--edge);border-radius:calc(var(--u)*4);font:600 calc(var(--u)*5.5) system-ui,sans-serif;padding:0}
+.on{background:var(--on)!important;border-color:var(--on)!important}
+.small{font-size:calc(var(--u)*4.2);font-weight:500}
+.quiet{background:none;color:var(--dim)}
+.pad{border-radius:50%;width:calc(var(--u)*var(--d));height:calc(var(--u)*var(--d))}
+.stick{background:var(--panel);border:1px solid var(--edge)}
+.knob{position:absolute;left:50%;top:50%;width:46%;height:46%;margin:-23%;border-radius:50%;background:var(--edge)}
+.stick.live .knob{background:var(--on)}
+.dir,.face{position:absolute;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--edge)}
+.dir{width:35%;height:35%;border-radius:18%}
+.dir::after{content:"";width:0;height:0;border:calc(var(--u)*2.4) solid transparent;border-top:0;border-bottom:calc(var(--u)*4) solid var(--dim)}
+.up{left:32.5%;top:0}.down{left:32.5%;bottom:0;transform:rotate(180deg)}
+.left{left:0;top:32.5%;transform:rotate(-90deg)}.right{right:0;top:32.5%;transform:rotate(90deg)}
+.face{width:37%;height:37%;border-radius:50%;font-size:calc(var(--u)*var(--d)*.16);font-weight:700}
+.fa{left:31.5%;bottom:0}.fb{right:0;top:31.5%}.fx{left:0;top:31.5%}.fy{left:31.5%;top:0}
+#status{left:50%;transform:translateX(-50%);text-align:center;color:var(--dim);white-space:nowrap}
+#status.bad{color:#ff9b8f}
+.simple .full{display:none}
+#quit{overflow:hidden}
+#quit i{position:absolute;inset:0;background:var(--on);transform:scaleX(0);transform-origin:left}
+#quit.hold i{transform:none;transition:transform 1.2s linear}
+#quit span{position:relative}
+#quit.hold{color:var(--fg)}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="btn full" data-t="0" style="left:calc(var(--u)*3);top:calc(var(--u)*3);width:calc(var(--u)*27);height:calc(var(--u)*15)">LT</div>
+  <div class="btn" data-b="4" id="lb">LB</div>
+  <div class="btn" data-b="5" id="rb">RB</div>
+  <div class="btn full" data-t="1" style="right:calc(var(--u)*3);top:calc(var(--u)*3);width:calc(var(--u)*27);height:calc(var(--u)*15)">RT</div>
+
+  <div class="pad stick full" data-stick="0" id="ls"><div class="knob"></div></div>
+  <div class="pad" id="dpad"><div class="dir up"></div><div class="dir down"></div><div class="dir left"></div><div class="dir right"></div></div>
+  <div class="pad" id="faces"><div class="face fa" data-f="0">A</div><div class="face fb" data-f="1">B</div><div class="face fx" data-f="2">X</div><div class="face fy" data-f="3">Y</div></div>
+  <div class="pad stick full" data-stick="1" id="rs"><div class="knob"></div></div>
+
+  <div class="abs" id="status" role="status">Connexion…</div>
+  <div class="abs" id="mid" style="left:50%;width:0">
+    <div class="btn small" data-b="6" style="right:calc(var(--u)*1);top:0;width:calc(var(--u)*17);height:calc(var(--u)*12)">Select</div>
+    <div class="btn small" data-b="7" style="left:calc(var(--u)*1);top:0;width:calc(var(--u)*17);height:calc(var(--u)*12)">Start</div>
+    <div class="btn small" data-b="8" style="left:calc(var(--u)*-10);top:calc(var(--u)*14);width:calc(var(--u)*20);height:calc(var(--u)*12)">Menu</div>
+  </div>
+  <div class="abs" id="low" style="left:50%;width:0;bottom:0">
+    <div class="btn small full" data-b="9" style="right:calc(var(--u)*1);bottom:calc(var(--u)*31);width:calc(var(--u)*13);height:calc(var(--u)*10)">L3</div>
+    <div class="btn small full" data-b="10" style="left:calc(var(--u)*1);bottom:calc(var(--u)*31);width:calc(var(--u)*13);height:calc(var(--u)*10)">R3</div>
+    <button class="btn small quiet" id="mode" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*17);width:calc(var(--u)*32);height:calc(var(--u)*11)"></button>
+    <div class="btn small quiet" id="quit" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*4);width:calc(var(--u)*32);height:calc(var(--u)*11)"><i></i><span>Quitter</span></div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s), stage = $("#stage"), statusEl = $("#status");
+const store = {get(k){try{return localStorage.getItem(k)}catch{return null}},
+               set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let id = store.get("id");
+if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set("id", id); }
+
+// ---- Mise en page : toujours horizontale, même si la rotation est verrouillée
+let rotated = false, simple = store.get("mode") === "simple";
+function place(el, side, x, y, d) {          // centre à x du bord, y du bas
+  el.style.setProperty("--d", d);
+  el.style.left = el.style.right = "auto";
+  el.style[side] = `calc(var(--u)*${x - d / 2})`;
+  el.style.bottom = `calc(var(--u)*${y - d / 2})`;
+}
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  rotated = h > w;
+  const W = rotated ? h : w, H = rotated ? w : h;
+  const notch = Math.min(44, W * .05);        // laisse la place de l'encoche
+  const u = Math.min(H / 100, (W - 2 * notch) / 194);
+  stage.style.width = W - 2 * notch + "px"; stage.style.height = H + "px";
+  stage.style.setProperty("--u", u + "px");
+  stage.style.transform = rotated ? `translate(${w}px,${notch}px) rotate(90deg)` : `translateX(${notch}px)`;
+  stage.classList.toggle("simple", simple);
+  $("#mode").textContent = simple ? "Mode complet" : "Mode simple";
+  if (simple) { place($("#dpad"), "left", 34, 42, 60); place($("#faces"), "right", 34, 42, 60); }
+  else {
+    place($("#ls"), "left", 25, 55, 42); place($("#dpad"), "left", 60, 23, 38);
+    place($("#faces"), "right", 25, 55, 46); place($("#rs"), "right", 60, 23, 38);
+  }
+  for (const [el, side] of [[$("#lb"), "left"], [$("#rb"), "right"]]) {
+    el.style[side] = `calc(var(--u)*${simple ? 6 : 33})`;
+    el.style.top = "calc(var(--u)*3)";
+    el.style.width = `calc(var(--u)*${simple ? 40 : 27})`; el.style.height = "calc(var(--u)*15)";
+  }
+  statusEl.style.top = `calc(var(--u)*${simple ? 6 : 22})`;
+  $("#mid").style.top = `calc(var(--u)*${simple ? 20 : 30})`;
+}
+addEventListener("resize", layout);
+
+// ---- État envoyé : boutons, croix, sticks, gâchettes
+const buttons = new Map(), state = {hat: [0, 0], sticks: [[0, 0], [0, 0]], trig: [0, 0], quit: false};
+let ws, last = "", queued = false;
+const NEUTRAL = "0 0 0 0 0 0 0 0 0";
+function snapshot() {
+  let mask = 0;
+  if (state.quit) mask = 1 << 4 | 1 << 5 | 1 << 6 | 1 << 7;   // raccourci de Moonlight, seul
+  else for (const b of buttons.values()) if (b != null) mask |= 1 << b;
+  const s = state.sticks.flat().map(v => Math.round(v * 32767));
+  return state.quit ? mask + NEUTRAL.slice(1) : [mask, ...state.hat, ...s, ...state.trig].join(" ");
+}
+function flush() {
+  queued = false;
+  const now = snapshot();
+  if (now !== last && ws && ws.readyState === 1) { ws.send(now); last = now; }
+}
+function changed(fast) {               // boutons tout de suite, sticks à chaque image
+  if (fast) flush();
+  else if (!queued) { queued = true; requestAnimationFrame(flush); }
+}
+const buzz = () => { try { navigator.vibrate && navigator.vibrate(8); } catch {} };
+
+// ---- Toucher
+const touches = new Map();
+function local(el, ev) {               // position de -1 à 1 autour du centre
+  const r = el.getBoundingClientRect(), k = r.width / 2;
+  const dx = (ev.clientX - r.left - k) / k, dy = (ev.clientY - r.top - k) / k;
+  return rotated ? [dy, -dx] : [dx, dy];
+}
+function moveStick(el, ev) {
+  let [x, y] = local(el, ev).map(v => v * 1.25);
+  const n = Math.hypot(x, y);
+  if (n > 1) { x /= n; y /= n; }
+  if (n < .1) x = y = 0;
+  state.sticks[+el.dataset.stick] = [x, y];
+  el.firstElementChild.style.transform = `translate(${x * 60}%,${y * 60}%)`;
+  changed();
+}
+function setHat(x, y) {
+  if (x === state.hat[0] && y === state.hat[1]) return;
+  if (x || y) buzz();
+  state.hat = [x, y];
+  $(".left").classList.toggle("on", x < 0); $(".right").classList.toggle("on", x > 0);
+  $(".up").classList.toggle("on", y < 0); $(".down").classList.toggle("on", y > 0);
+  changed(true);
+}
+function moveHat(el, ev) {
+  const [x, y] = local(el, ev), n = Math.hypot(x, y);
+  if (n < .2) return setHat(0, 0);
+  setHat(Math.abs(x) / n > .38 ? Math.sign(x) : 0, Math.abs(y) / n > .38 ? Math.sign(y) : 0);
+}
+function setFace(pid, el, ev) {         // le pouce peut glisser d'un bouton à l'autre
+  let f = null;
+  if (ev) {
+    const [x, y] = local(el, ev);
+    if (Math.hypot(x, y) > .18) f = Math.abs(x) > Math.abs(y) ? (x > 0 ? 1 : 2) : (y > 0 ? 0 : 3);
+  }
+  if (buttons.get(pid) === f) return;
+  if (f != null) buzz();
+  ev ? buttons.set(pid, f) : buttons.delete(pid);
+  const used = new Set(buttons.values());
+  document.querySelectorAll(".face").forEach(b => b.classList.toggle("on", used.has(+b.dataset.f)));
+  changed(true);
+}
+const HINT = "Maintiens pour quitter";
+let quitTimer, quitDone = false;
+stage.addEventListener("pointerdown", ev => {
+  const el = ev.target.closest(".pad,.btn");
+  if (!el || el.id === "mode") return;
+  ev.preventDefault();
+  try { el.setPointerCapture(ev.pointerId); } catch {}
+  touches.set(ev.pointerId, el);
+  if (el.id === "quit") {
+    el.classList.add("hold"); quitDone = false;
+    quitTimer = setTimeout(() => {
+      quitDone = true; state.quit = true; changed(true); buzz();
+      setTimeout(() => { state.quit = false; changed(true); }, 250);
+    }, 1200);
+  }
+  else if (el.dataset.stick) { el.classList.add("live"); moveStick(el, ev); }
+  else if (el.id === "dpad") moveHat(el, ev);
+  else if (el.id === "faces") setFace(ev.pointerId, el, ev);
+  else {
+    buzz(); el.classList.add("on");
+    if (el.dataset.t) state.trig[+el.dataset.t] = 255; else buttons.set(ev.pointerId, +el.dataset.b);
+    changed(true);
+  }
+});
+stage.addEventListener("pointermove", ev => {
+  const el = touches.get(ev.pointerId);
+  if (!el) return;
+  if (el.dataset.stick) moveStick(el, ev);
+  else if (el.id === "dpad") moveHat(el, ev);
+  else if (el.id === "faces") setFace(ev.pointerId, el, ev);
+});
+function release(pid) {
+  const el = touches.get(pid);
+  if (!el) return;
+  touches.delete(pid);
+  if (el.id === "quit") {
+    clearTimeout(quitTimer); el.classList.remove("hold");
+    if (!quitDone) { const t = statusEl.textContent; if (t !== HINT) { say(HINT); setTimeout(() => { if (statusEl.textContent === HINT) say(t); }, 1500); } }
+  }
+  else if (el.dataset.stick) {
+    el.classList.remove("live"); state.sticks[+el.dataset.stick] = [0, 0];
+    el.firstElementChild.style.transform = ""; changed(true);
+  }
+  else if (el.id === "dpad") setHat(0, 0);
+  else if (el.id === "faces") setFace(pid, el, null);
+  else {
+    el.classList.remove("on");
+    if (el.dataset.t) state.trig[+el.dataset.t] = 0; else buttons.delete(pid);
+    changed(true);
+  }
+}
+const releaseAll = () => [...touches.keys()].forEach(release);
+addEventListener("pointerup", ev => release(ev.pointerId));
+addEventListener("pointercancel", ev => release(ev.pointerId));
+$("#mode").addEventListener("click", () => {
+  releaseAll(); simple = !simple; store.set("mode", simple ? "simple" : "complet"); layout();
+});
+for (const n of ["contextmenu", "gesturestart", "dblclick"]) addEventListener(n, ev => ev.preventDefault());
+// Plein écran au premier toucher, là où le navigateur le permet
+addEventListener("pointerup", () => {
+  const p = document.documentElement.requestFullscreen && !document.fullscreenElement
+    && document.documentElement.requestFullscreen();
+  if (p && p.catch) p.catch(() => {});
+}, {once: true});
+
+// ---- Connexion
+function say(text, bad) { statusEl.textContent = text; statusEl.classList.toggle("bad", !!bad); }
+let full = false, retry;
+function connect() {
+  clearTimeout(retry);
+  if (ws && ws.readyState < 2) return;
+  const s = ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/[?#].*$/, "").replace(/\/$/, "") + "/ws?id=" + id);
+  s.onopen = () => { full = false; last = ""; say("Connecté"); flush(); };
+  s.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.joueur) say("Joueur " + m.joueur);
+    if (m.plein) { full = true; say("Déjà 4 téléphones", true); }
+  };
+  s.onclose = () => {
+    if (s !== ws) return;
+    if (!full) say("Reconnexion…", true);
+    retry = setTimeout(connect, full ? 5000 : 1000);
+  };
+}
+document.addEventListener("visibilitychange", () => { document.hidden ? releaseAll() : connect(); });
+layout(); connect();
+</script>
+</body>
+</html>
