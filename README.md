@@ -135,13 +135,13 @@ Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_PROFILES` o
 
 ## Annexe : fermer Steam à la fin du stream
 
-Dans l'application « Steam Big Picture » de Sunshine, **Command Preparations → Undo** :
+Dans l'application « Steam Big Picture » de Sunshine, **Command Preparations → Undo**, une seule commande :
 
 ```
-cmd /C "start steam://exit"
+powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Process steam -EA 0) { & (Get-Process steam)[0].Path -shutdown; Wait-Process steam -Timeout 20 -EA 0; Stop-Process -Name steam,steamwebhelper -Force -EA 0 }"
 ```
 
-`steam://close/bigpicture` ferme seulement Big Picture et revient à la version classique de Steam.
+Elle demande à Steam de se fermer, attend 20 secondes au plus, puis le force. Si Steam est déjà fermé, elle ne fait rien. Éviter ici les adresses `steam://` : elles lancent Steam s'il n'est pas ouvert, et `steam://close/bigpicture` revient seulement à la version classique.
 
 Dans Moonlight, activer aussi l'option qui quitte l'application sur le PC hôte à la fin du stream. Sinon, la session reste en pause et la commande n'est pas exécutée.
 
