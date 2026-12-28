@@ -29,9 +29,14 @@ html,body{position:fixed;inset:0;overflow:hidden;background:var(--bg);color:var(
 .left{left:0;top:32.5%;transform:rotate(-90deg)}.right{right:0;top:32.5%;transform:rotate(90deg)}
 .face{width:37%;height:37%;border-radius:50%;font-size:calc(var(--u)*var(--d)*.16);font-weight:700}
 .fa{left:31.5%;bottom:0}.fb{right:0;top:31.5%}.fx{left:0;top:31.5%}.fy{left:31.5%;top:0}
-#status{left:50%;transform:translateX(-50%);text-align:center;color:var(--dim);white-space:nowrap}
+#status{left:50%;transform:translateX(-50%);text-align:center;color:var(--dim);white-space:nowrap;height:calc(var(--u)*10);line-height:calc(var(--u)*10);padding:0 calc(var(--u)*3)}
 #status.bad{color:#ff9b8f}
 .simple .full{display:none}
+#flash{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
+ background:var(--fg);color:var(--bg);font:700 12vmin system-ui,sans-serif;z-index:9;pointer-events:none}
+#flash.show{display:flex;animation:blink .5s steps(1) 3}
+#flash.turn span{transform:rotate(90deg)}
+@keyframes blink{50%{background:var(--on);color:var(--fg)}}
 #quit{overflow:hidden}
 #quit i{position:absolute;inset:0;background:var(--on);transform:scaleX(0);transform-origin:left}
 #quit.hold i{transform:none;transition:transform 1.2s linear}
@@ -64,6 +69,7 @@ html,body{position:fixed;inset:0;overflow:hidden;background:var(--bg);color:var(
     <div class="btn small quiet" id="quit" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*4);width:calc(var(--u)*32);height:calc(var(--u)*11)"><i></i><span>Quitter</span></div>
   </div>
 </div>
+<div id="flash"><span></span></div>
 <script>
 "use strict";
 const $ = s => document.querySelector(s), stage = $("#stage"), statusEl = $("#status");
@@ -101,7 +107,7 @@ function layout() {
     el.style.top = "calc(var(--u)*3)";
     el.style.width = `calc(var(--u)*${simple ? 40 : 27})`; el.style.height = "calc(var(--u)*15)";
   }
-  statusEl.style.top = `calc(var(--u)*${simple ? 6 : 22})`;
+  statusEl.style.top = `calc(var(--u)*${simple ? 5 : 19})`;
   $("#mid").style.top = `calc(var(--u)*${simple ? 20 : 30})`;
 }
 addEventListener("resize", layout);
@@ -229,23 +235,45 @@ $("#mode").addEventListener("click", () => {
 });
 for (const n of ["contextmenu", "gesturestart", "dblclick"]) addEventListener(n, ev => ev.preventDefault());
 // Plein écran au premier toucher, là où le navigateur le permet
-addEventListener("pointerup", () => {
+const goFull = () => addEventListener("pointerup", ev => {
+  if (ev.target === statusEl) return goFull();
   const p = document.documentElement.requestFullscreen && !document.fullscreenElement
     && document.documentElement.requestFullscreen();
   if (p && p.catch) p.catch(() => {});
 }, {once: true});
+goFull();
 
 // ---- Connexion
 function say(text, bad) { statusEl.textContent = text; statusEl.classList.toggle("bad", !!bad); }
+let player = 0, name = store.get("nom") || "";
+const who = () => say(`Joueur ${player} · ${name || "ton prénom ?"}`);
+statusEl.addEventListener("click", () => {         // toucher le nom pour le changer
+  if (!player || stopped) return;
+  releaseAll();
+  const answer = prompt("Ton prénom, pour te reconnaître sur l'écran :", name);
+  goFull();
+  if (answer === null) return;
+  name = answer.trim().slice(0, 14); store.set("nom", name); who();
+  if (ws && ws.readyState === 1) ws.send("nom " + name);
+});
+let flashTimer;
+function flash() {
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch {}
+  const f = $("#flash");
+  f.firstElementChild.textContent = "Joueur " + player;
+  f.classList.toggle("turn", rotated); f.classList.add("show");
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => f.classList.remove("show"), 1500);
+}
 let full = false, stopped = false, retry;
 function connect() {
   clearTimeout(retry);
   if (stopped || ws && ws.readyState < 2) return;
-  const s = ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/[?#].*$/, "").replace(/\/$/, "") + "/ws?id=" + id);
+  const s = ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/[?#].*$/, "").replace(/\/$/, "") + "/ws?id=" + id + "&nom=" + encodeURIComponent(name));
   s.onopen = () => { full = false; last = ""; say("Connecté"); flush(); };
   s.onmessage = ev => {
     const m = JSON.parse(ev.data);
-    if (m.joueur) say("Joueur " + m.joueur);
+    if (m.joueur) { player = m.joueur; who(); }
+    if (m.vibre) flash();
     if (m.deconnecte) { stopped = true; releaseAll(); say("Touche l'écran pour revenir", true); }
     if (m.plein) { full = true; say("Déjà 4 téléphones", true); }
   };

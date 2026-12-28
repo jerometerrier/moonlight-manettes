@@ -19,6 +19,7 @@ PORT = 8770
 MAX_PHONES = 4
 GRACE = 30 * 60  # place gardée (secondes) pour un téléphone en veille
 NEUTRAL = "0 0 0 0 0 0 0 0 0"
+NAME_MAX = 14
 STATE = re.compile(r"-?\d{1,5}(?: -?\d{1,5}){8}")
 
 
@@ -32,6 +33,26 @@ def local_address():
             return socket.gethostname() + ".local"
 
 
+def clean(name):
+    """Prénom saisi sur le téléphone : texte simple et court."""
+    return " ".join("".join(c if c.isprintable() else " "
+                            for c in name).split())[:NAME_MAX].strip()
+
+
+def device_name(address, agent):
+    """Nom donné par la box s'il existe, sinon le type d'appareil."""
+    try:
+        host = socket.gethostbyaddr(address)[0].split(".")[0]
+    except OSError:
+        host = ""
+    if host and not host.isdigit() and host != "localhost":
+        return clean(host)
+    for kind in ("iPhone", "iPad", "Android"):
+        if kind in agent:
+            return kind
+    return "Téléphone"
+
+
 class PhoneServer:
     def __init__(self, token, send, port=PORT):
         self.token, self.send, self.port = token, send, port
@@ -39,6 +60,8 @@ class PhoneServer:
         self.sockets = {}  # numéro -> connexion en cours
         self.timers = {}   # numéro -> suppression programmée
         self.players = {}  # numéro -> numéro de joueur
+        self.names = {}    # numéro -> prénom saisi sur le téléphone
+        self.devices = {}  # numéro -> nom de l'appareil
         self.loop = asyncio.new_event_loop()
         self.ready, self.error = threading.Event(), None
 
@@ -113,6 +136,27 @@ class PhoneServer:
                     pass
         asyncio.run_coroutine_threadsafe(apply(), self.loop)
 
+    def label(self, slot):
+        return self.names.get(slot) or self.devices.get(slot) or "Téléphone"
+
+    def buzz(self, slot):
+        """Appelé par la fenêtre : fait vibrer et clignoter le téléphone."""
+        async def apply():
+            ws = self.sockets.get(slot)
+            if ws is not None:
+                try:
+                    await ws.send_str(json.dumps({"vibre": True}))
+                except (ConnectionError, RuntimeError):
+                    pass
+        asyncio.run_coroutine_threadsafe(apply(), self.loop)
+
+    async def find_device(self, slot, ws, request):
+        name = await self.loop.run_in_executor(
+            None, device_name, request.remote or "",
+            request.headers.get("User-Agent", ""))
+        if self.sockets.get(slot) is ws:
+            self.devices[slot] = name
+
     def asleep(self, slot):
         return slot in self.timers
 
@@ -131,14 +175,22 @@ class PhoneServer:
         old, self.sockets[slot] = self.sockets.get(slot), ws
         if old is not None:
             await old.close()
+        self.names[slot] = clean(request.query.get("nom", "")[:100])
+        self.devices.pop(slot, None)
+        search = self.loop.create_task(self.find_device(slot, ws, request))
         self.send("tel %d on" % slot)
         await self.tell(slot)
         try:
             async for msg in ws:
-                if msg.type == WSMsgType.TEXT and STATE.fullmatch(msg.data) \
-                        and self.sockets.get(slot) is ws:
+                if msg.type != WSMsgType.TEXT \
+                        or self.sockets.get(slot) is not ws:
+                    continue
+                if STATE.fullmatch(msg.data):
                     self.send("tel %d %s" % (slot, msg.data))
+                elif msg.data.startswith("nom "):
+                    self.names[slot] = clean(msg.data[4:])
         finally:
+            search.cancel()
             if self.sockets.get(slot) is ws:
                 del self.sockets[slot]
                 self.send("tel %d %s" % (slot, NEUTRAL))  # relâche tout
@@ -150,6 +202,8 @@ class PhoneServer:
         self.timers.pop(slot, None)
         self.slots.pop(phone, None)
         self.players.pop(slot, None)
+        self.names.pop(slot, None)
+        self.devices.pop(slot, None)
         self.send("tel %d off" % slot)
 
     async def tell(self, slot):

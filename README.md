@@ -69,11 +69,14 @@ Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le 
 1. Connecter le téléphone au même réseau que le Pi (le Pi peut être en Ethernet).
 2. Scanner le QR code de la fenêtre avec l'appareil photo et ouvrir le lien.
 3. Le téléphone affiche « Joueur 2 », par exemple : il est prêt.
+4. Toucher ce texte pour saisir son prénom : il s'affiche dans la fenêtre du Pi et le téléphone le retient.
 
 - **Mode simple** : croix, A/B/X/Y, LB et RB. **Mode complet** : deux sticks et les gâchettes en plus.
 - **Quitter** : maintenir plus d'une seconde pour fermer le stream.
 - La manette s'affiche à l'horizontale même si la rotation du téléphone est verrouillée.
 - Jusqu'à 4 téléphones. La place est gardée **30 minutes** si l'un d'eux se met en veille ou ferme la page ; il la retrouve en rouvrant la page. Durée réglable avec `GRACE`, dans `telephones.py`.
+- Pour savoir à qui est un téléphone : bouton **Faire vibrer** dans la fenêtre. L'écran clignote aussi avec le numéro de joueur, car les iPhone ne vibrent pas depuis une page web.
+- Sans prénom, la fenêtre affiche le nom d'appareil connu de la box, ou à défaut « Android » ou « iPhone ».
 - Pour libérer une place tout de suite : bouton **Déconnecter** à côté du téléphone, dans la fenêtre. Un toucher sur le téléphone suffit pour revenir.
 - Si les 4 places sont prises, un nouveau téléphone remplace celui qui est en veille depuis le plus longtemps.
 

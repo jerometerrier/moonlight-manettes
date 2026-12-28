@@ -180,12 +180,15 @@ class App(tk.Tk):
         rows = []
         for number, pad in enumerate(self.state["manettes"], 1):
             slot = slots.get(number)
-            if slot and self.phones and self.phones.asleep(slot):
-                pad += " (en veille)"
-            rows.append(("Joueur %d : %s" % (number, pad), slot))
+            asleep = False
+            if slot and self.phones:
+                asleep = self.phones.asleep(slot)
+                pad = self.phones.label(slot) + (
+                    " (en veille)" if asleep else "")
+            rows.append(("Joueur %d : %s" % (number, pad), slot, asleep))
         if not rows:
-            rows = [("Aucune manette.", None),
-                    ("Allume ou branche-en une.", None)]
+            rows = [("Aucune manette.", None, False),
+                    ("Allume ou branche-en une.", None, False)]
         if rows == self.shown:
             return
         self.shown = rows
@@ -193,19 +196,26 @@ class App(tk.Tk):
             child.destroy()
         self.pads.columnconfigure(0, weight=1)
         for i in range(max(4, len(rows))):
-            text, slot = rows[i] if i < len(rows) else ("", None)
+            text, slot, asleep = (rows[i] if i < len(rows)
+                                  else ("", None, False))
             self.pads.rowconfigure(i, minsize=34)
-            tk.Label(self.pads, text=text, bg=PANEL, fg=FG, width=32,
+            tk.Label(self.pads, text=text, bg=PANEL, fg=FG, width=30,
                      font=("Sans", 13), anchor="w").grid(
                          row=i, column=0, sticky="w")
             if slot:
-                tk.Button(self.pads, text="Déconnecter", bg=HOVER, fg=FG,
-                          activebackground=ACCENT, activeforeground=FG,
-                          font=("Sans", 10), relief="flat", bd=0, padx=8,
-                          pady=2, highlightthickness=2,
-                          highlightbackground=PANEL, highlightcolor=FG,
-                          command=lambda s=slot: self.phones.disconnect(s),
-                          ).grid(row=i, column=1, sticky="e")
+                if not asleep:
+                    self.row_button("Faire vibrer", self.phones.buzz, slot,
+                                    i, 1)
+                self.row_button("Déconnecter", self.phones.disconnect, slot,
+                                i, 2)
+
+    def row_button(self, text, action, slot, row, column):
+        tk.Button(self.pads, text=text, bg=HOVER, fg=FG,
+                  activebackground=ACCENT, activeforeground=FG,
+                  font=("Sans", 10), relief="flat", bd=0, padx=8, pady=2,
+                  highlightthickness=2, highlightbackground=PANEL,
+                  highlightcolor=FG, command=lambda: action(slot),
+                  ).grid(row=row, column=column, sticky="e", padx=(4, 0))
 
     def start(self):
         command = root_prefix() + [
