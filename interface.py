@@ -153,7 +153,7 @@ class App(tk.Tk):
                         fill="black", width=0)
         canvas.pack(pady=(6, 10), anchor="w")
         tk.Label(self.right, text="Scanne avec l'appareil photo.\n"
-                 "Même Wi-Fi que le Pi.", bg=BG, fg=FG, font=("Sans", 12),
+                 "Même réseau que le Pi.", bg=BG, fg=FG, font=("Sans", 12),
                  justify="left", anchor="w").pack(fill="x")
         tk.Label(self.right, text=url.replace("http://", ""), bg=BG, fg=DIM,
                  font=("Sans", 10), justify="left", anchor="w",

@@ -66,7 +66,7 @@ Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le 
 
 ### Avec un smartphone
 
-1. Connecter le téléphone au même Wi-Fi que le Pi.
+1. Connecter le téléphone au même réseau que le Pi (le Pi peut être en Ethernet).
 2. Scanner le QR code de la fenêtre avec l'appareil photo et ouvrir le lien.
 3. Le téléphone affiche « Joueur 2 », par exemple : il est prêt.
 
@@ -129,21 +129,44 @@ Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_PROFILES` o
 | Rien dans `joy.cpl` sur le PC | La manette virtuelle n'existe que pendant le stream. Lancer le programme avant Moonlight, puis vérifier les réglages de Sunshine. |
 | Pas de ligne « Nouvelle manette » | Manette connectée ? `grep "Name=" /proc/bus/input/devices` |
 | La croix de la SideWinder ne répond pas | Tester avec `jstest /dev/input/js0` (paquet `joystick`), programme arrêté |
-| Le téléphone n'ouvre pas la page | Même Wi-Fi ? Un réseau « invité » isole souvent les appareils. Désactiver les données mobiles ou le VPN pour tester. |
+| Le téléphone n'ouvre pas la page | Même réseau que le Pi ? Un réseau « invité » isole souvent les appareils. Désactiver les données mobiles ou le VPN pour tester. |
+| Steam ou Big Picture se rouvre après le stream | Voir [Fermer Steam à la fin du stream](#fermer-steam-à-la-fin-du-stream) |
 | Manette invisible après un plantage | La débrancher ou la reconnecter |
 | Mauvais nom affiché dans `joy.cpl` | Nom gardé en mémoire par Windows, sans effet sur les jeux |
 
-## Annexe : fermer Steam à la fin du stream
+## Fermer Steam à la fin du stream
 
-Dans l'application « Steam Big Picture » de Sunshine, **Command Preparations → Undo**, une seule commande :
+Par défaut, quitter le stream laisse Steam ouvert, ou le fait revenir à sa version classique. Ce réglage le ferme complètement. Il a été vérifié en conditions réelles (Windows, Sunshine, Moonlight).
+
+### Installation
+
+1. Sur le PC, ouvrir Sunshine (`https://localhost:47990`), puis **Applications → Steam Big Picture → Command Preparations → Undo**.
+2. Supprimer les commandes `steam://` du champ **Undo**. Garder celle qui ouvre Big Picture, dans **Detached Commands**.
+3. Coller cette commande sur une seule ligne, puis enregistrer :
 
 ```
 powershell -NoProfile -WindowStyle Hidden -Command "if (Get-Process steam -EA 0) { & (Get-Process steam)[0].Path -shutdown; Wait-Process steam -Timeout 20 -EA 0; Stop-Process -Name steam,steamwebhelper -Force -EA 0 }"
 ```
 
-Elle demande à Steam de se fermer, attend 20 secondes au plus, puis le force. Si Steam est déjà fermé, elle ne fait rien. Éviter ici les adresses `steam://` : elles lancent Steam s'il n'est pas ouvert, et `steam://close/bigpicture` revient seulement à la version classique.
+4. Dans Moonlight, activer l'option qui **quitte l'application sur le PC hôte à la fin du stream**. Sinon, la session reste en pause et la commande n'est pas exécutée.
 
-Dans Moonlight, activer aussi l'option qui quitte l'application sur le PC hôte à la fin du stream. Sinon, la session reste en pause et la commande n'est pas exécutée.
+Pour l'essayer sans stream : ouvrir Big Picture, puis coller la commande dans PowerShell.
+
+### Ce que fait la commande
+
+| Étape | Rôle |
+|---|---|
+| `if (Get-Process steam …)` | Ne fait rien si Steam est déjà fermé, donc ne peut pas le rouvrir |
+| `… -shutdown` | Demande à Steam de se fermer proprement |
+| `Wait-Process … -Timeout 20` | Attend 20 secondes au plus |
+| `Stop-Process … -Force` | Force la fermeture de ce qui reste |
+
+**Sauvegarder sa partie avant de quitter :** un jeu encore ouvert peut perdre sa progression, et une synchronisation Steam Cloud de plus de 20 secondes serait interrompue. Augmenter `-Timeout` si besoin.
+
+### Pourquoi pas `steam://` ?
+
+- `steam://close/bigpicture` ferme seulement Big Picture et revient à la version classique.
+- `steam://exit` ferme Steam, mais comme toute adresse `steam://`, elle le lance s'il n'est pas ouvert : Big Picture peut alors se rouvrir.
 
 ## Sources
 
