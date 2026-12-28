@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Présente chaque Wiimote (+ Nunchuk) et chaque SideWinder Freestyle Pro
+comme une manette Xbox 360 virtuelle, pour Moonlight sur Raspberry Pi OS.
+
+Tant qu'il tourne, les manettes d'origine sont masquées aux autres
+programmes ; elles redeviennent visibles quand il s'arrête.
+
+À lancer en root, avant Moonlight : sudo python3 manettes_xbox.py
+"""
+import os
+import select
+import signal
+import stat
+import subprocess
+import sys
+import time
+
+from evdev import AbsInfo, InputDevice, UInput, ecodes as e, list_devices
+
+KEY, ABS = e.EV_KEY, e.EV_ABS
+
+# ---- Correspondances des boutons (à modifier selon les goûts) ----
+WII_BUTTONS = {
+    e.BTN_A: (KEY, e.BTN_SOUTH),          # A -> A
+    e.BTN_B: (KEY, e.BTN_EAST),           # B -> B
+    e.BTN_1: (KEY, e.BTN_NORTH),          # 1 -> X
+    e.BTN_2: (KEY, e.BTN_WEST),           # 2 -> Y
+    e.BTN_C: (KEY, e.BTN_TL),             # C -> LB
+    e.BTN_Z: (KEY, e.BTN_TR),             # Z -> RB
+    e.KEY_PREVIOUS: (KEY, e.BTN_SELECT),  # - -> Select
+    e.KEY_NEXT: (KEY, e.BTN_START),       # + -> Start
+    e.BTN_MODE: (KEY, e.BTN_MODE),        # Home -> bouton Xbox
+}
+WII_DPAD = {
+    e.KEY_LEFT: (e.ABS_HAT0X, -1), e.KEY_RIGHT: (e.ABS_HAT0X, 1),
+    e.KEY_UP: (e.ABS_HAT0Y, -1), e.KEY_DOWN: (e.ABS_HAT0Y, 1),
+}
+# Wiimote seule, tenue à l'horizontale (croix à gauche)
+WII_H_BUTTONS = {
+    e.BTN_1: (KEY, e.BTN_SOUTH),          # 1 -> A
+    e.BTN_2: (KEY, e.BTN_EAST),           # 2 -> B
+    e.BTN_A: (KEY, e.BTN_NORTH),          # A -> X
+    e.BTN_B: (KEY, e.BTN_WEST),           # B -> Y
+    e.KEY_PREVIOUS: (KEY, e.BTN_SELECT),  # - -> Select
+    e.KEY_NEXT: (KEY, e.BTN_START),       # + -> Start
+    e.BTN_MODE: (KEY, e.BTN_MODE),        # Home -> bouton Xbox
+}
+WII_H_DPAD = {
+    e.KEY_UP: (e.ABS_HAT0X, -1), e.KEY_DOWN: (e.ABS_HAT0X, 1),
+    e.KEY_RIGHT: (e.ABS_HAT0Y, -1), e.KEY_LEFT: (e.ABS_HAT0Y, 1),
+}
+# À l'horizontale il n'y a pas de LB/RB : ces trois touches ensemble
+# envoient Start+Select+LB+RB, le raccourci Moonlight pour quitter.
+WII_H_QUIT = {e.KEY_PREVIOUS, e.KEY_NEXT, e.BTN_MODE}
+# SideWinder : par numéro de bouton, comme dans jstest
+SIDEWINDER_BUTTONS = {
+    0: (KEY, e.BTN_SOUTH),   # A
+    1: (KEY, e.BTN_EAST),    # B
+    2: (ABS, e.ABS_Z),       # C -> LT
+    3: (KEY, e.BTN_NORTH),   # X
+    4: (KEY, e.BTN_WEST),    # Y
+    5: (ABS, e.ABS_RZ),      # Z -> RT
+    6: (KEY, e.BTN_TL),      # gâchette gauche -> LB
+    7: (KEY, e.BTN_TR),      # gâchette droite -> RB
+    8: (KEY, e.BTN_START),   # Start
+    9: (KEY, e.BTN_SELECT),  # 10e bouton -> Select
+}
+NUNCHUK_MAX = 95
+NUNCHUK_DEADZONE = 8
+
+
+def press(target, value):
+    kind, code = target
+    return kind, code, (value if kind == KEY else 255 * value)
+
+
+class Wiimote:
+    label = "Wiimote"
+
+    def __init__(self):
+        self.nunchuk = False
+        self.reset()
+
+    def add(self, dev):
+        if dev.name.endswith("Nunchuk"):
+            self.nunchuk = True
+            self.reset()
+            print("  Nunchuk branché : mode normal", flush=True)
+
+    def remove(self, dev):
+        if dev.name.endswith("Nunchuk"):
+            self.nunchuk = False
+            print("  Nunchuk retiré : mode horizontal", flush=True)
+
+    def reset(self):
+        self.held = set()
+        self.quitting = False
+
+    @staticmethod
+    def scale(value):
+        if abs(value) < NUNCHUK_DEADZONE:
+            return 0
+        return int(max(-1.0, min(1.0, value / NUNCHUK_MAX)) * 32767)
+
+    def translate(self, ev):
+        if ev.type == KEY and ev.value in (0, 1):
+            buttons = WII_BUTTONS if self.nunchuk else WII_H_BUTTONS
+            dpad = WII_DPAD if self.nunchuk else WII_H_DPAD
+            (self.held.add if ev.value else self.held.discard)(ev.code)
+            if ev.code in dpad:
+                axis = dpad[ev.code][0]
+                return [(ABS, axis, sum(d for k, (a, d) in dpad.items()
+                                        if a == axis and k in self.held))]
+            out = []
+            if ev.code in buttons:
+                out.append(press(buttons[ev.code], ev.value))
+            quitting = not self.nunchuk and WII_H_QUIT <= self.held
+            if quitting != self.quitting:
+                self.quitting = quitting
+                if quitting:
+                    out.append((KEY, e.BTN_MODE, 0))
+                out += [(KEY, e.BTN_TL, int(quitting)),
+                        (KEY, e.BTN_TR, int(quitting))]
+            return out
+        elif ev.type == ABS:
+            # Le pilote Linux range le stick du Nunchuk dans HAT0X / HAT0Y
+            if ev.code == e.ABS_HAT0X:
+                return [(ABS, e.ABS_X, self.scale(ev.value))]
+            if ev.code == e.ABS_HAT0Y:
+                return [(ABS, e.ABS_Y, -self.scale(ev.value))]
+        return []
+
+
+class SideWinder:
+    """Capteur coupé : la croix arrive en X/Y, à fond ou au centre.
+    Capteur actif : la croix arrive en HAT0, l'inclinaison en X/Y."""
+    label = "SideWinder"
+    HATS = {e.ABS_X: e.ABS_HAT0X, e.ABS_Y: e.ABS_HAT0Y}
+
+    def __init__(self):
+        self.buttons, self.ranges = {}, {}
+        self.reset()
+
+    def reset(self):
+        self.tilt = False
+        self.pos = {e.ABS_X: 0.0, e.ABS_Y: 0.0}
+
+    def remove(self, dev):
+        pass
+
+    def add(self, dev):
+        caps = dev.capabilities()
+        keys = sorted(c for c in caps.get(KEY, []) if c >= e.BTN_JOYSTICK)
+        self.buttons = {c: SIDEWINDER_BUTTONS[i] for i, c in enumerate(keys)
+                        if i in SIDEWINDER_BUTTONS}
+        self.ranges = {c: (i.min, i.max) for c, i in caps.get(ABS, [])
+                       if c in self.HATS}
+
+    def translate(self, ev):
+        if ev.type == KEY and ev.value in (0, 1) and ev.code in self.buttons:
+            return [press(self.buttons[ev.code], ev.value)]
+        if ev.type != ABS:
+            return []
+        if ev.code in (e.ABS_HAT0X, e.ABS_HAT0Y):
+            return [(ABS, ev.code, ev.value)]
+        if ev.code not in self.ranges:
+            return []
+        low, high = self.ranges[ev.code]
+        pos = (ev.value - low) / (high - low) * 2 - 1
+        snapped = next((s for s in (-1, 0, 1) if abs(pos - s) < 0.03), None)
+        self.pos[ev.code] = pos if snapped is None else float(snapped)
+        out = []
+        if snapped is None and not self.tilt:
+            self.tilt = True
+            out += [(ABS, h, 0) for h in self.HATS.values()]
+        elif self.tilt and not any(self.pos.values()):
+            self.tilt = False
+            out += [(ABS, a, 0) for a in self.HATS]
+        if self.tilt:
+            out.append((ABS, ev.code, int(self.pos[ev.code] * 32767)))
+        else:
+            out.append((ABS, self.HATS[ev.code], int(self.pos[ev.code])))
+        return out
+
+
+def identify(dev):
+    if dev.name in ("Nintendo Wii Remote", "Nintendo Wii Remote Nunchuk"):
+        return Wiimote
+    if (dev.info.vendor, dev.info.product) == (0x045E, 0x000E):
+        return SideWinder
+    return None
+
+
+def physical_id(path):
+    """Même valeur pour une Wiimote et le Nunchuk branché dessus."""
+    node = os.path.realpath(
+        "/sys/class/input/%s/device" % os.path.basename(path))
+    return os.path.dirname(os.path.dirname(node))
+
+
+NEUTRAL = ([(KEY, c, 0) for c in (
+    e.BTN_SOUTH, e.BTN_EAST, e.BTN_NORTH, e.BTN_WEST, e.BTN_TL, e.BTN_TR,
+    e.BTN_SELECT, e.BTN_START, e.BTN_MODE, e.BTN_THUMBL, e.BTN_THUMBR)]
+    + [(ABS, c, 0) for c in (
+        e.ABS_X, e.ABS_Y, e.ABS_Z, e.ABS_RX, e.ABS_RY, e.ABS_RZ,
+        e.ABS_HAT0X, e.ABS_HAT0Y)])
+
+
+def make_pad():
+    stick = AbsInfo(0, -32768, 32767, 16, 128, 0)
+    trigger = AbsInfo(0, 0, 255, 0, 0, 0)
+    hat = AbsInfo(0, -1, 1, 0, 0, 0)
+    shape = {e.ABS_Z: trigger, e.ABS_RZ: trigger,
+             e.ABS_HAT0X: hat, e.ABS_HAT0Y: hat}
+    return UInput({
+        KEY: [c for t, c, _ in NEUTRAL if t == KEY],
+        ABS: [(c, shape.get(c, stick)) for t, c, _ in NEUTRAL if t == ABS],
+    }, name="Microsoft X-Box 360 pad", vendor=0x045E, product=0x028E,
+        version=0x0114, bustype=e.BUS_USB)
+
+
+class Player:
+    def __init__(self, model):
+        self.model, self.pad, self.fds = model, make_pad(), set()
+
+    def send(self, events):
+        for ev in events:
+            self.pad.write(*ev)
+        self.pad.syn()
+
+
+HIDDEN = {}  # chemin -> (numéro de périphérique, droits d'origine)
+
+
+def hide(path):
+    """Réserve le périphérique à root : Moonlight ne peut plus l'ouvrir."""
+    try:
+        st = os.stat(path)
+        HIDDEN[path] = (st.st_rdev, stat.S_IMODE(st.st_mode))
+        os.chmod(path, 0o600)
+    except OSError:
+        HIDDEN.pop(path, None)
+
+
+def unhide(path):
+    rdev, mode = HIDDEN.pop(path, (None, None))
+    try:
+        if rdev is not None and os.stat(path).st_rdev == rdev:
+            os.chmod(path, mode)
+    except OSError:
+        pass  # manette débranchée : rien à rétablir
+
+
+def scan(devices, players):
+    known = {d.path for d in devices.values()}
+    for path in list_devices():
+        if path in known:
+            continue
+        try:
+            dev = InputDevice(path)
+        except OSError:
+            continue
+        kind = identify(dev)
+        if kind is None:
+            dev.close()
+            continue
+        try:
+            dev.grab()  # sinon la croix de la Wiimote sert aussi de clavier
+        except OSError:
+            dev.close()
+            continue
+        hide(path)
+        pid = physical_id(path)
+        if pid not in players:
+            players[pid] = Player(kind())
+            print("Nouvelle manette :", kind.label,
+                  "(%d au total)" % len(players), flush=True)
+        players[pid].model.add(dev)
+        players[pid].send(NEUTRAL)  # repart de zéro si le mode change
+        players[pid].fds.add(dev.fd)
+        devices[dev.fd] = dev
+        print("  détecté :", dev.name, flush=True)
+
+
+def drop(fd, devices, players):
+    dev = devices.pop(fd)
+    unhide(dev.path)
+    print("Déconnecté :", dev.name, flush=True)
+    pid = next(p for p, pl in players.items() if fd in pl.fds)
+    player = players[pid]
+    player.fds.discard(fd)
+    player.model.remove(dev)
+    player.model.reset()
+    player.send(NEUTRAL)  # évite une touche ou un stick bloqué
+    if not player.fds:
+        player.pad.close()
+        del players[pid]
+    dev.close()
+
+
+def main():
+    devices, players, last = {}, {}, None
+    print("En attente de manettes...", flush=True)
+    while True:
+        if last is None or time.monotonic() - last > 2:
+            scan(devices, players)
+            last = time.monotonic()
+        if not devices:
+            time.sleep(1)
+            continue
+        for fd in select.select(list(devices), [], [], 1)[0]:
+            player = next(p for p in players.values() if fd in p.fds)
+            try:
+                events = list(devices[fd].read())
+            except BlockingIOError:
+                continue
+            except OSError:
+                drop(fd, devices, players)
+                continue
+            for ev in events:
+                out = player.model.translate(ev)
+                if out:
+                    player.send(out)
+
+
+if __name__ == "__main__":
+    if os.geteuid() != 0:
+        sys.exit("À lancer avec sudo : sudo python3 manettes_xbox.py")
+    try:
+        subprocess.run(["modprobe", "uinput"], check=False)
+    except FileNotFoundError:
+        pass
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for hidden in list(HIDDEN):
+            unhide(hidden)

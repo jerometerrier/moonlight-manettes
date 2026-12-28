@@ -1,0 +1,140 @@
+# Wiimote et SideWinder dans Moonlight, sur Raspberry Pi
+
+Utiliser des Wiimotes (avec ou sans Nunchuk) et une Microsoft SideWinder Freestyle Pro pour jouer en streaming avec [Moonlight](https://moonlight-stream.org/) sur Raspberry Pi OS, avec un PC Windows sous [Sunshine](https://github.com/LizardByte/Sunshine).
+
+`manettes_xbox.py` présente chaque manette comme une **manette Xbox 360 virtuelle**, que Moonlight reconnaît sans configuration.
+
+> **État :** la logique (correspondance des touches, plusieurs manettes, branchement et débranchement) a été testée en simulation. Les essais sur du vrai matériel restent à confirmer.
+
+## Le problème
+
+La chaîne complète est la suivante :
+
+```
+manette → Raspberry Pi (Moonlight) → PC Windows (Sunshine) → Steam
+```
+
+Si Moonlight comprend mal la manette, ni Sunshine ni Steam ne peuvent corriger.
+
+- **Wiimote :** le pilote Linux `hid-wiimote` présente la croix comme les flèches d'un clavier, + et − comme des touches multimédia, et le Nunchuk comme un appareil séparé. La croix peut donc marcher dans les menus de Moonlight sans qu'aucune manette n'arrive dans Steam.
+- **SideWinder :** elle a deux modes. Capteur de mouvement coupé, la croix est envoyée sur les axes X/Y. Capteur actif, elle passe par le « chapeau » (HAT) et les axes X/Y donnent l'inclinaison.
+
+## Ce que fait le programme
+
+- Il réunit chaque Wiimote et son Nunchuk en une seule manette.
+- Il gère plusieurs manettes à la fois, une manette virtuelle par joueur.
+- Il passe la Wiimote à l'horizontale quand le Nunchuk est débranché, et revient au mode normal quand il est rebranché.
+- Il gère les deux modes de la SideWinder.
+- Il masque les manettes d'origine aux autres programmes tant qu'il tourne, pour éviter les doublons. Elles redeviennent visibles à l'arrêt.
+
+## Installation
+
+### Sur le Raspberry Pi
+
+```bash
+sudo apt install -y python3-evdev
+```
+
+Copier `manettes_xbox.py` dans le dossier personnel, par exemple depuis le PC :
+
+```bash
+scp manettes_xbox.py utilisateur@adresse-du-pi:
+```
+
+Appairer les Wiimotes depuis le menu Bluetooth du Pi, avec le bouton rouge SYNC. Vérifier avec :
+
+```bash
+bluetoothctl devices Connected
+```
+
+### Sur le PC Windows
+
+1. Installer [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) 1.17 ou plus récent, s'il n'est pas déjà présent. Sunshine s'en sert pour créer la manette côté Windows.
+2. Dans Sunshine (`https://localhost:47990`), **Configuration → Input** :
+   - entrée manette activée ;
+   - pilote : **ViGEmBus uniquement** ;
+   - manette émulée : **Xbox 360**.
+3. Pour que le bouton Xbox (Home) ouvre Steam et non la Game Bar : `ms-settings:gaming-gamebar`, puis désactiver l'ouverture par la manette.
+
+## Utilisation
+
+1. Connecter les manettes, dans l'ordre des joueurs.
+2. Lancer le programme et attendre une ligne « Nouvelle manette » pour chacune :
+   ```bash
+   sudo python3 ~/manettes_xbox.py
+   ```
+3. Ouvrir **ensuite** Moonlight, puis lancer le stream.
+
+Ctrl + C arrête le programme.
+
+## Correspondance des touches
+
+### Wiimote
+
+| Xbox | Avec Nunchuk | Seule, à l'horizontale |
+|---|---|---|
+| Stick gauche | Stick du Nunchuk | – |
+| Croix | Croix | Croix (tournée) |
+| A | A | 1 |
+| B | B | 2 |
+| X | 1 | A |
+| Y | 2 | B |
+| LB / RB | C / Z | – |
+| Select / Start | − / + | − / + |
+| Bouton Xbox | Home | Home |
+| **Quitter le stream** | **− + C Z** | **− + Home** |
+
+### SideWinder Freestyle Pro
+
+| Xbox | SideWinder |
+|---|---|
+| Croix | Croix |
+| Stick gauche | Inclinaison (capteur actif) |
+| A, B, X, Y | A, B, X, Y |
+| LT / RT | C / Z |
+| LB / RB | Gâchettes gauche / droite |
+| Start | Start |
+| Select | Dixième bouton (n° 9 dans `jstest`) |
+
+Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_BUTTONS` ou `SIDEWINDER_BUTTONS` au début du fichier.
+
+## Limites
+
+- Pas de stick droit : beaucoup de jeux 3D récents ne sont pas jouables.
+- Pas de pointage à l'écran ni de détection de mouvement pour la Wiimote.
+- Manette classique et Wii U Pro non prises en charge.
+- Windows voit toujours une « manette Xbox 360 », jamais le vrai modèle.
+
+## Dépannage
+
+| Symptôme | À vérifier |
+|---|---|
+| Rien dans `joy.cpl` sur le PC | La manette virtuelle n'existe que pendant le stream. Lancer le programme avant Moonlight, puis vérifier les réglages de Sunshine. |
+| Pas de ligne « Nouvelle manette » | Manette connectée ? `grep "Name=" /proc/bus/input/devices` |
+| La croix de la SideWinder ne répond pas | Tester avec `jstest /dev/input/js0` (paquet `joystick`), programme arrêté |
+| Manette invisible après un plantage | La débrancher ou la reconnecter |
+| Mauvais nom affiché dans `joy.cpl` | Nom gardé en mémoire par Windows, sans effet sur les jeux |
+
+## Annexe : fermer Steam à la fin du stream
+
+Dans l'application « Steam Big Picture » de Sunshine, **Command Preparations → Undo** :
+
+```
+cmd /C "start steam://exit"
+```
+
+`steam://close/bigpicture` ferme seulement Big Picture et revient à la version classique de Steam.
+
+Dans Moonlight, activer aussi l'option qui quitte l'application sur le PC hôte à la fin du stream. Sinon, la session reste en pause et la commande n'est pas exécutée.
+
+## Sources
+
+- [hid-wiimote-plus](https://github.com/dkosmari/hid-wiimote-plus) : différences avec le pilote Wii d'origine
+- [SDL n° 5116](https://github.com/libsdl-org/SDL/issues/5116) : stick du Nunchuk lu en tout ou rien
+- [SDL n° 14708](https://github.com/libsdl-org/SDL/issues/14708) : boutons de la SideWinder Freestyle Pro
+- [gameport-adapter n° 116](https://github.com/necroware/gameport-adapter/pull/116) : les deux modes de la SideWinder
+- [Dépannage de Sunshine](https://docs.lizardbyte.dev/projects/sunshine/latest/md_docs_2troubleshooting.html) : pilotes de manette sous Windows
+
+## Licence
+
+[MIT](LICENSE)
