@@ -25,6 +25,7 @@ Si Moonlight comprend mal la manette, ni Sunshine ni Steam ne peuvent corriger.
 - Il gère plusieurs manettes à la fois, une manette virtuelle par joueur.
 - Il passe la Wiimote à l'horizontale quand le Nunchuk est débranché, et revient au mode normal quand il est rebranché.
 - Il gère les deux modes de la SideWinder.
+- Une petite fenêtre (`interface.py`) le démarre, montre les manettes connectées et change les boutons de la Wiimote à la volée.
 - Il masque les manettes d'origine aux autres programmes tant qu'il tourne, pour éviter les doublons. Elles redeviennent visibles à l'arrêt.
 
 ## Installation
@@ -32,14 +33,12 @@ Si Moonlight comprend mal la manette, ni Sunshine ni Steam ne peuvent corriger.
 ### Sur le Raspberry Pi
 
 ```bash
-sudo apt install -y python3-evdev
+git clone https://github.com/jerometerrier/moonlight-manettes.git
+cd moonlight-manettes
+./installer.sh
 ```
 
-Copier `manettes_xbox.py` dans le dossier personnel, par exemple depuis le PC :
-
-```bash
-scp manettes_xbox.py utilisateur@adresse-du-pi:
-```
+`installer.sh` installe `python3-evdev` et `python3-tk`, puis ajoute « Manettes Moonlight » au menu et au bureau.
 
 Appairer les Wiimotes depuis le menu Bluetooth du Pi, avec le bouton rouge SYNC. Vérifier avec :
 
@@ -59,30 +58,33 @@ bluetoothctl devices Connected
 ## Utilisation
 
 1. Connecter les manettes, dans l'ordre des joueurs.
-2. Lancer le programme et attendre une ligne « Nouvelle manette » pour chacune :
-   ```bash
-   sudo python3 ~/manettes_xbox.py
-   ```
-3. Ouvrir **ensuite** Moonlight, puis lancer le stream.
+2. Ouvrir **Manettes Moonlight** depuis le menu, rubrique Jeux (ou `python3 interface.py`, sans `sudo`).
+3. Attendre que les manettes apparaissent, puis cliquer sur **Ouvrir Moonlight**.
 
-Ctrl + C arrête le programme.
+Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le profil choisi s'applique tout de suite, même pendant un stream, et il est conservé pour la fois suivante.
+
+Sans interface :
+
+```bash
+sudo python3 manettes_xbox.py --profil ab   # ou xy
+```
 
 ## Correspondance des touches
 
 ### Wiimote
 
-| Xbox | Avec Nunchuk | Seule, à l'horizontale |
-|---|---|---|
-| Stick gauche | Stick du Nunchuk | – |
-| Croix | Croix | Croix (tournée) |
-| A | A | 1 |
-| B | B | 2 |
-| X | 1 | A |
-| Y | 2 | B |
-| LB / RB | C / Z | – |
-| Select / Start | − / + | − / + |
-| Bouton Xbox | Home | Home |
-| **Quitter le stream** | **− + C Z** | **− + Home** |
+| Xbox | Avec Nunchuk | Horizontale, profil `ab` | Horizontale, profil `xy` |
+|---|---|---|---|
+| Stick gauche | Stick du Nunchuk | – | – |
+| Croix | Croix | Croix (tournée) | Croix (tournée) |
+| A | A | 1 | A |
+| B | B | 2 | B |
+| X | 1 | A | 1 |
+| Y | 2 | B | 2 |
+| LB / RB | C / Z | – | – |
+| Select / Start | − / + | − / + | − / + |
+| Bouton Xbox | Home | Home | Home |
+| **Quitter le stream** | **− + C Z** | **− + Home** | **− + Home** |
 
 ### SideWinder Freestyle Pro
 
@@ -96,7 +98,7 @@ Ctrl + C arrête le programme.
 | Start | Start |
 | Select | Dixième bouton (n° 9 dans `jstest`) |
 
-Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_BUTTONS` ou `SIDEWINDER_BUTTONS` au début du fichier.
+Pour changer une touche, modifier les tableaux `WII_BUTTONS`, `WII_H_PROFILES` ou `SIDEWINDER_BUTTONS` au début de `manettes_xbox.py`. Un profil ajouté dans `WII_H_PROFILES` apparaît tout seul dans la fenêtre.
 
 ## Limites
 

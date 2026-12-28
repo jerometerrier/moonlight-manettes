@@ -6,10 +6,16 @@ Tant qu'il tourne, les manettes d'origine sont masquées aux autres
 programmes ; elles redeviennent visibles quand il s'arrête.
 
 À lancer en root, avant Moonlight : sudo python3 manettes_xbox.py
+
+Options : --profil ab|xy   profil de la Wiimote à l'horizontale
+          --interface      piloté par interface.py (entrée/sortie standard)
 """
+import argparse
+import json
 import os
 import select
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -35,15 +41,22 @@ WII_DPAD = {
     e.KEY_LEFT: (e.ABS_HAT0X, -1), e.KEY_RIGHT: (e.ABS_HAT0X, 1),
     e.KEY_UP: (e.ABS_HAT0Y, -1), e.KEY_DOWN: (e.ABS_HAT0Y, 1),
 }
-# Wiimote seule, tenue à l'horizontale (croix à gauche)
-WII_H_BUTTONS = {
-    e.BTN_1: (KEY, e.BTN_SOUTH),          # 1 -> A
-    e.BTN_2: (KEY, e.BTN_EAST),           # 2 -> B
-    e.BTN_A: (KEY, e.BTN_NORTH),          # A -> X
-    e.BTN_B: (KEY, e.BTN_WEST),           # B -> Y
+# Wiimote seule, tenue à l'horizontale (croix à gauche).
+# Pour ajouter un profil, copier un bloc : l'interface le proposera.
+WII_H_COMMON = {
     e.KEY_PREVIOUS: (KEY, e.BTN_SELECT),  # - -> Select
     e.KEY_NEXT: (KEY, e.BTN_START),       # + -> Start
     e.BTN_MODE: (KEY, e.BTN_MODE),        # Home -> bouton Xbox
+}
+WII_H_PROFILES = {
+    "ab": ("1 = A, 2 = B  (A = X, B = Y)", {
+        e.BTN_1: (KEY, e.BTN_SOUTH), e.BTN_2: (KEY, e.BTN_EAST),
+        e.BTN_A: (KEY, e.BTN_NORTH), e.BTN_B: (KEY, e.BTN_WEST),
+        **WII_H_COMMON}),
+    "xy": ("1 = X, 2 = Y  (A = A, B = B)", {
+        e.BTN_1: (KEY, e.BTN_NORTH), e.BTN_2: (KEY, e.BTN_WEST),
+        e.BTN_A: (KEY, e.BTN_SOUTH), e.BTN_B: (KEY, e.BTN_EAST),
+        **WII_H_COMMON}),
 }
 WII_H_DPAD = {
     e.KEY_UP: (e.ABS_HAT0X, -1), e.KEY_DOWN: (e.ABS_HAT0X, 1),
@@ -76,6 +89,10 @@ def press(target, value):
 
 class Wiimote:
     label = "Wiimote"
+    profile = "ab"  # commun à toutes les Wiimotes
+
+    def describe(self):
+        return "Wiimote + Nunchuk" if self.nunchuk else "Wiimote horizontale"
 
     def __init__(self):
         self.nunchuk = False
@@ -104,7 +121,8 @@ class Wiimote:
 
     def translate(self, ev):
         if ev.type == KEY and ev.value in (0, 1):
-            buttons = WII_BUTTONS if self.nunchuk else WII_H_BUTTONS
+            buttons = (WII_BUTTONS if self.nunchuk
+                       else WII_H_PROFILES[self.profile][1])
             dpad = WII_DPAD if self.nunchuk else WII_H_DPAD
             (self.held.add if ev.value else self.held.discard)(ev.code)
             if ev.code in dpad:
@@ -135,6 +153,10 @@ class SideWinder:
     """Capteur coupé : la croix arrive en X/Y, à fond ou au centre.
     Capteur actif : la croix arrive en HAT0, l'inclinaison en X/Y."""
     label = "SideWinder"
+
+    def describe(self):
+        return self.label
+
     HATS = {e.ABS_X: e.ABS_HAT0X, e.ABS_Y: e.ABS_HAT0Y}
 
     def __init__(self):
@@ -298,17 +320,43 @@ def drop(fd, devices, players):
     dev.close()
 
 
-def main():
-    devices, players, last = {}, {}, None
+def set_profile(name, players):
+    if name not in WII_H_PROFILES or name == Wiimote.profile:
+        return
+    Wiimote.profile = name
+    for player in players.values():
+        if isinstance(player.model, Wiimote):
+            player.model.reset()
+            player.send(NEUTRAL)  # évite un bouton resté enfoncé
+    print("Profil :", WII_H_PROFILES[name][0], flush=True)
+
+
+def main(interface=False):
+    devices, players, last, shown = {}, {}, None, None
+    stdin = sys.stdin.fileno() if interface else None
+    pending = b""
     print("En attente de manettes...", flush=True)
     while True:
         if last is None or time.monotonic() - last > 2:
             scan(devices, players)
             last = time.monotonic()
-        if not devices:
-            time.sleep(1)
-            continue
-        for fd in select.select(list(devices), [], [], 1)[0]:
+        if interface:
+            state = {"manettes": [p.model.describe()
+                                  for p in players.values()],
+                     "profil": Wiimote.profile}
+            if state != shown:
+                shown = state
+                print("@" + json.dumps(state), flush=True)
+        watched = list(devices) + ([stdin] if interface else [])
+        for fd in select.select(watched, [], [], 1)[0]:
+            if fd == stdin:
+                data = os.read(stdin, 4096)
+                if not data:
+                    return  # interface fermée
+                *lines, pending = (pending + data).split(b"\n")
+                for line in lines:
+                    set_profile(line.decode(errors="ignore").strip(), players)
+                continue
             player = next(p for p in players.values() if fd in p.fds)
             try:
                 events = list(devices[fd].read())
@@ -324,15 +372,25 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profil", choices=WII_H_PROFILES, default="ab")
+    parser.add_argument("--interface", action="store_true")
+    args = parser.parse_args()
     if os.geteuid() != 0:
         sys.exit("À lancer avec sudo : sudo python3 manettes_xbox.py")
+    lock = socket.socket(socket.AF_UNIX)
+    try:
+        lock.bind("\0manettes_xbox")
+    except OSError:
+        sys.exit("Le programme tourne déjà : ferme l'autre d'abord.")
     try:
         subprocess.run(["modprobe", "uinput"], check=False)
     except FileNotFoundError:
         pass
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    Wiimote.profile = args.profil
     try:
-        main()
+        main(args.interface)
     except KeyboardInterrupt:
         pass
     finally:
