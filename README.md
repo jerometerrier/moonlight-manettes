@@ -71,7 +71,7 @@ Laisser la fenêtre ouverte pendant le jeu : la fermer arrête le programme. Le 
 3. Le téléphone affiche « Joueur 2 », par exemple : il est prêt.
 4. Toucher ce texte pour saisir son prénom : il s'affiche dans la fenêtre du Pi et le téléphone le retient.
 
-- **Mode simple** : croix, A/B/X/Y, LB et RB. **Mode complet** : deux sticks et les gâchettes en plus.
+- **Mode simple** : croix ou joystick au choix (bouton au centre), A/B/X/Y, LB et RB. **Mode complet** : croix, deux sticks et gâchettes.
 - **Quitter** : maintenir plus d'une seconde pour fermer le stream.
 - La manette s'affiche à l'horizontale même si la rotation du téléphone est verrouillée.
 - Jusqu'à 4 téléphones. La place est gardée **30 minutes** si l'un d'eux se met en veille ou ferme la page ; il la retrouve en rouvrant la page. Durée réglable avec `GRACE`, dans `telephones.py`.

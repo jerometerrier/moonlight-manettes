@@ -31,7 +31,9 @@ html,body{position:fixed;inset:0;overflow:hidden;background:var(--bg);color:var(
 .fa{left:31.5%;bottom:0}.fb{right:0;top:31.5%}.fx{left:0;top:31.5%}.fy{left:31.5%;top:0}
 #status{left:50%;transform:translateX(-50%);text-align:center;color:var(--dim);white-space:nowrap;height:calc(var(--u)*10);line-height:calc(var(--u)*10);padding:0 calc(var(--u)*3)}
 #status.bad{color:#ff9b8f}
-.simple .full{display:none}
+.simple .full,#stage:not(.simple) #dir{display:none}
+.simple.joy #ls{display:block}
+.simple.joy #dpad{display:none}
 #flash{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;
  background:var(--fg);color:var(--bg);font:700 12vmin system-ui,sans-serif;z-index:9;pointer-events:none}
 #flash.show{display:flex;animation:blink .5s steps(1) 3}
@@ -65,6 +67,7 @@ html,body{position:fixed;inset:0;overflow:hidden;background:var(--bg);color:var(
   <div class="abs" id="low" style="left:50%;width:0;bottom:0">
     <div class="btn small full" data-b="9" style="right:calc(var(--u)*1);bottom:calc(var(--u)*31);width:calc(var(--u)*13);height:calc(var(--u)*10)">L3</div>
     <div class="btn small full" data-b="10" style="left:calc(var(--u)*1);bottom:calc(var(--u)*31);width:calc(var(--u)*13);height:calc(var(--u)*10)">R3</div>
+    <button class="btn small quiet" id="dir" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*30);width:calc(var(--u)*32);height:calc(var(--u)*11)"></button>
     <button class="btn small quiet" id="mode" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*17);width:calc(var(--u)*32);height:calc(var(--u)*11)"></button>
     <div class="btn small quiet" id="quit" style="left:calc(var(--u)*-16);bottom:calc(var(--u)*4);width:calc(var(--u)*32);height:calc(var(--u)*11)"><i></i><span>Quitter</span></div>
   </div>
@@ -79,7 +82,7 @@ let id = store.get("id");
 if (!id) { id = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set("id", id); }
 
 // ---- Mise en page : toujours horizontale, même si la rotation est verrouillée
-let rotated = false, simple = store.get("mode") === "simple";
+let rotated = false, simple = store.get("mode") === "simple", joy = store.get("direction") === "joystick";
 function place(el, side, x, y, d) {          // centre à x du bord, y du bas
   el.style.setProperty("--d", d);
   el.style.left = el.style.right = "auto";
@@ -96,8 +99,10 @@ function layout() {
   stage.style.setProperty("--u", u + "px");
   stage.style.transform = rotated ? `translate(${w}px,${notch}px) rotate(90deg)` : `translateX(${notch}px)`;
   stage.classList.toggle("simple", simple);
+  stage.classList.toggle("joy", joy);
+  $("#dir").textContent = joy ? "Croix" : "Joystick";
   $("#mode").textContent = simple ? "Mode complet" : "Mode simple";
-  if (simple) { place($("#dpad"), "left", 34, 42, 60); place($("#faces"), "right", 34, 42, 60); }
+  if (simple) { place($(joy ? "#ls" : "#dpad"), "left", 34, 42, 60); place($("#faces"), "right", 34, 42, 60); }
   else {
     place($("#ls"), "left", 25, 55, 42); place($("#dpad"), "left", 60, 23, 38);
     place($("#faces"), "right", 25, 55, 46); place($("#rs"), "right", 60, 23, 38);
@@ -180,7 +185,7 @@ const HINT = "Maintiens pour quitter";
 let quitTimer, quitDone = false;
 stage.addEventListener("pointerdown", ev => {
   const el = ev.target.closest(".pad,.btn");
-  if (!el || el.id === "mode") return;
+  if (!el || el.id === "mode" || el.id === "dir") return;
   ev.preventDefault();
   try { el.setPointerCapture(ev.pointerId); } catch {}
   touches.set(ev.pointerId, el);
@@ -232,6 +237,9 @@ addEventListener("pointerup", ev => release(ev.pointerId));
 addEventListener("pointercancel", ev => release(ev.pointerId));
 $("#mode").addEventListener("click", () => {
   releaseAll(); simple = !simple; store.set("mode", simple ? "simple" : "complet"); layout();
+});
+$("#dir").addEventListener("click", () => {        // mode simple : croix ou joystick
+  releaseAll(); joy = !joy; store.set("direction", joy ? "joystick" : "croix"); layout();
 });
 for (const n of ["contextmenu", "gesturestart", "dblclick"]) addEventListener(n, ev => ev.preventDefault());
 // Plein écran au premier toucher, là où le navigateur le permet
